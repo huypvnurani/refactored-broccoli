@@ -2,18 +2,89 @@
 # Packages MacCharge into a drag-to-Applications .dmg.
 #
 # If a "Developer ID Application" certificate is in the keychain the app is
-# signed with it, and if a notarytool keychain profile exists the app and the
-# dmg are also notarized + stapled — recipients then just drag and run.
-# One-time setup of that profile (run it yourself, it asks for credentials):
-#   xcrun notarytool store-credentials maccharge-notary \
-#     --apple-id you@example.com --team-id 7797UMZFQR --password <app-specific-password>
-# Override the profile name with NOTARY_PROFILE=... if you use another one.
+# signed with it and notarized + stapled — recipients then just drag and run.
+# Notarization goes one of two ways:
+#   • a notarytool keychain profile, if one exists (the app and the dmg are both
+#     notarized). One-time setup, run it yourself (it asks for credentials):
+#       xcrun notarytool store-credentials maccharge-notary \
+#         --apple-id you@example.com --team-id 7797UMZFQR
+#     Override the profile name with NOTARY_PROFILE=... if you use another one.
+#   • otherwise the Apple ID signed into Xcode (Settings ▸ Accounts), the way
+#     YuhClear uploads: the app is wrapped in an .xcarchive and handed to
+#     `xcodebuild -exportArchive`, so no app-specific password is needed. Only
+#     the app is notarized this way; it carries its ticket inside the dmg.
+# NOTARIZE=0 skips notarization altogether.
 set -e
 cd "$(dirname "$0")"
 
 APP="MacCharge.app"
 VERSION="1.3.1"
 NOTARY_PROFILE="${NOTARY_PROFILE:-maccharge-notary}"
+TEAM_ID="7797UMZFQR"   # URANI SOFTWARE SOLUTIONS COMPANY LIMITED
+
+# Notarizes $APP through the Apple ID signed into Xcode and swaps in the stapled
+# copy Apple sends back. Returns non-zero (leaving $APP as it was) on failure.
+notarize_with_xcode() {
+  local work archive bundle_id
+  work="$(mktemp -d)"
+  archive="$work/MacCharge.xcarchive"
+  bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+  mkdir -p "$archive/Products/Applications"
+  ditto "$APP" "$archive/Products/Applications/$APP"
+  cat > "$archive/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>ApplicationProperties</key>
+  <dict>
+    <key>ApplicationPath</key><string>Applications/$APP</string>
+    <key>CFBundleIdentifier</key><string>$bundle_id</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleVersion</key><string>$VERSION</string>
+    <key>SigningIdentity</key><string>$SIGNER</string>
+    <key>Team</key><string>$TEAM_ID</string>
+  </dict>
+  <key>ArchiveVersion</key><integer>2</integer>
+  <key>CreationDate</key><date>$(date -u +%Y-%m-%dT%H:%M:%SZ)</date>
+  <key>Name</key><string>MacCharge</string>
+  <key>SchemeName</key><string>MacCharge</string>
+</dict>
+</plist>
+PLIST
+  cat > "$work/ExportOptions.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>developer-id</string>
+  <key>destination</key><string>upload</string>
+  <key>teamID</key><string>$TEAM_ID</string>
+  <key>signingStyle</key><string>manual</string>
+  <key>signingCertificate</key><string>Developer ID Application</string>
+</dict>
+</plist>
+PLIST
+  echo "  Uploading to Apple with the Xcode account…"
+  if ! xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$work/ExportOptions.plist" \
+         -exportPath "$work/upload" -allowProvisioningUpdates >"$work/upload.log" 2>&1; then
+    tail -20 "$work/upload.log"; rm -rf "$work"; return 1
+  fi
+  echo "  Uploaded — waiting for Apple (usually a few minutes)…"
+  local i
+  for i in $(seq 1 60); do
+    if xcodebuild -exportNotarizedApp -archivePath "$archive" -exportPath "$work/notarized" \
+         >"$work/fetch.log" 2>&1; then
+      rm -rf "$APP"
+      ditto "$work/notarized/$APP" "$APP"
+      rm -rf "$work"
+      return 0
+    fi
+    sleep 30
+  done
+  echo "  Apple has not finished after 30 minutes:"; tail -5 "$work/fetch.log"
+  rm -rf "$work"; return 1
+}
 
 echo "▸ Building universal app first…"
 ./build_app.sh            # default = universal (Intel + Apple Silicon)
@@ -22,7 +93,9 @@ echo "▸ Building universal app first…"
 SIGNER="$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=\(Developer ID Application: .*\)/\1/p' | head -1)"
 NOTARIZED=0
 
-if [ -n "$SIGNER" ] && xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+if [ "${NOTARIZE:-1}" = "0" ]; then
+  echo "▸ NOTARIZE=0 — skipping notarization."
+elif [ -n "$SIGNER" ] && xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
   echo "▸ Notarizing the app (profile: $NOTARY_PROFILE)…"
   mkdir -p dist
   NZIP="dist/MacCharge-$VERSION-notarize.zip"
@@ -34,7 +107,14 @@ if [ -n "$SIGNER" ] && xcrun notarytool history --keychain-profile "$NOTARY_PROF
   NOTARIZED=1
   echo "✓ App notarized and stapled"
 elif [ -n "$SIGNER" ]; then
-  echo "▸ Signed, but no notarytool profile \"$NOTARY_PROFILE\" — skipping notarization."
+  echo "▸ Notarizing the app with the Xcode account…"
+  if notarize_with_xcode; then
+    xcrun stapler validate "$APP"
+    NOTARIZED=1
+    echo "✓ App notarized and stapled"
+  else
+    echo "▸ Notarization through Xcode failed — the dmg will hold a signed, un-notarized app."
+  fi
 else
   echo "▸ Ad-hoc signed only — skipping notarization."
 fi
@@ -94,7 +174,7 @@ if [ -n "$SIGNER" ]; then
   echo "▸ Signing the dmg…"
   codesign --force --timestamp --sign "$SIGNER" "$DMG"
 fi
-if [ "$NOTARIZED" = "1" ]; then
+if [ "$NOTARIZED" = "1" ] && xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
   echo "▸ Notarizing the dmg…"
   xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$DMG"
