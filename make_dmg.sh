@@ -18,7 +18,7 @@ set -e
 cd "$(dirname "$0")"
 
 APP="MacCharge.app"
-VERSION="1.3.1"
+VERSION="1.3.2"
 NOTARY_PROFILE="${NOTARY_PROFILE:-maccharge-notary}"
 TEAM_ID="7797UMZFQR"   # URANI SOFTWARE SOLUTIONS COMPANY LIMITED
 
