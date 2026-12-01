@@ -36,7 +36,7 @@
 
 1. Download `MacCharge-x.y.z.dmg` from [Releases](../../releases/latest).
 2. Open the DMG and drag **MacCharge** into **Applications**.
-3. The app is signed with a Developer ID but not yet notarized. If macOS blocks the first launch, right-click the app → **Open**, or open **System Settings → Privacy & Security** and click **Open Anyway**.
+3. Open it. The app is signed and notarized by Apple, so macOS only asks the usual "downloaded from the Internet" question once.
 
 ## Fan control
 
@@ -61,7 +61,7 @@ cd MacCharge
 ./make_dmg.sh             # drag-to-Applications DMG in dist/
 ```
 
-`build_app.sh` signs with your "Developer ID Application" certificate if one is in the keychain, and falls back to ad-hoc signing otherwise. `make_dmg.sh` also notarizes when a `notarytool` keychain profile is set up (see the comments at the top of the script).
+`build_app.sh` signs with your "Developer ID Application" certificate if one is in the keychain, and falls back to ad-hoc signing otherwise. `make_dmg.sh` also notarizes the app, either with a `notarytool` keychain profile or, without one, through the Apple ID signed into Xcode (see the comments at the top of the script).
 
 ## Project layout
 

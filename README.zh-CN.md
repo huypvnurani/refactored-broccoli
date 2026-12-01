@@ -36,7 +36,7 @@
 
 1. 从 [Releases](../../releases/latest) 下载 `MacCharge-x.y.z.dmg`。
 2. 打开 DMG，将 **MacCharge** 拖入 **应用程序**。
-3. 应用已使用 Developer ID 签名，但尚未公证。若 macOS 阻止首次打开，请右键点击应用 → **打开**，或前往 **系统设置 → 隐私与安全性** 点击 **仍要打开**。
+3. 打开应用即可。应用已签名并经过 Apple 公证，macOS 只会询问一次常见的“从互联网下载”提示。
 
 ## 风扇控制
 
@@ -61,7 +61,7 @@ cd MacCharge
 ./make_dmg.sh             # 在 dist/ 中生成拖入安装的 DMG
 ```
 
-若钥匙串中有 "Developer ID Application" 证书，`build_app.sh` 会用它签名，否则使用临时（ad-hoc）签名。若已配置 `notarytool` 钥匙串配置文件，`make_dmg.sh` 还会完成公证（详见脚本开头的注释）。
+若钥匙串中有 "Developer ID Application" 证书，`build_app.sh` 会用它签名，否则使用临时（ad-hoc）签名。`make_dmg.sh` 还会完成公证：有 `notarytool` 钥匙串配置文件时使用它，否则使用 Xcode 中登录的 Apple ID（详见脚本开头的注释）。
 
 ## 项目结构
 

@@ -36,7 +36,7 @@
 
 1. Tải `MacCharge-x.y.z.dmg` ở mục [Releases](../../releases/latest).
 2. Mở file DMG và kéo **MacCharge** vào **Applications**.
-3. App đã ký Developer ID nhưng chưa notarize. Nếu macOS chặn lần mở đầu, chuột phải vào app → **Open**, hoặc vào **System Settings → Privacy & Security** và bấm **Open Anyway**.
+3. Mở app. App đã được ký và notarize bởi Apple, nên macOS chỉ hỏi một lần câu "tải từ Internet" quen thuộc.
 
 ## Điều khiển quạt
 
@@ -61,7 +61,7 @@ cd MacCharge
 ./make_dmg.sh             # tạo DMG kéo-thả vào Applications trong dist/
 ```
 
-`build_app.sh` ký bằng chứng chỉ "Developer ID Application" nếu có trong keychain, không có thì ký ad-hoc. `make_dmg.sh` sẽ notarize luôn nếu đã cấu hình keychain profile cho `notarytool` (xem chú thích đầu script).
+`build_app.sh` ký bằng chứng chỉ "Developer ID Application" nếu có trong keychain, không có thì ký ad-hoc. `make_dmg.sh` sẽ notarize luôn, bằng keychain profile của `notarytool` nếu có, hoặc bằng tài khoản Apple đang đăng nhập trong Xcode (xem chú thích đầu script).
 
 ## Cấu trúc dự án
 
